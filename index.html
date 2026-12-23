@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14532d">
+  <meta name="description" content="Controle de carregamentos da Expedição, com dados salvos no aparelho e funcionamento offline.">
+  <title>Controle de Carregamentos</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1>Controle de Carregamentos</h1>
+      <p id="connectionStatus">Dados salvos neste aparelho</p>
+    </div>
+    <button id="installButton" class="button secondary hidden" type="button">Instalar</button>
+  </header>
+
+  <main id="app" aria-live="polite">
+    <section id="view-cargas" class="view active" aria-labelledby="tab-cargas">
+      <div class="toolbar card">
+        <label class="field grow">Buscar
+          <input id="searchInput" type="search" placeholder="Código, pessoa ou doca" autocomplete="off">
+        </label>
+        <label class="field">Data
+          <input id="dateFilter" type="date">
+        </label>
+        <button id="clearFilters" class="button ghost" type="button">Limpar</button>
+      </div>
+      <div id="loadSummary" class="summary"></div>
+      <div id="loadList"></div>
+    </section>
+
+    <section id="view-alocacao" class="view" aria-labelledby="tab-alocacao">
+      <div id="allocationSummary" class="summary"></div>
+      <div id="allocationList"></div>
+    </section>
+
+    <section id="view-equipe" class="view" aria-labelledby="tab-equipe">
+      <form id="personForm" class="card form-grid">
+        <input id="personId" type="hidden">
+        <label class="field grow">Nome
+          <input id="personName" required maxlength="60" placeholder="Nome da pessoa">
+        </label>
+        <label class="field">Posto
+          <select id="personRole" required></select>
+        </label>
+        <div class="form-actions">
+          <button id="cancelPersonEdit" class="button ghost hidden" type="button">Cancelar</button>
+          <button class="button primary" type="submit">Salvar pessoa</button>
+        </div>
+      </form>
+      <div id="peopleList"></div>
+    </section>
+
+    <section id="view-mais" class="view" aria-labelledby="tab-mais">
+      <div class="card">
+        <h2>Relatório do dia</h2>
+        <p class="muted">Imagem enxuta para o supervisor: total de cargas, pesos totais e a lista de cargas com caixas e pesos.</p>
+        <div class="form-grid">
+          <label class="field">Data do relatório
+            <input id="reportDate" type="date">
+          </label>
+          <div class="form-actions">
+            <button id="downloadReport" class="button secondary" type="button">Baixar imagem</button>
+            <button id="shareReport" class="button primary" type="button">Compartilhar</button>
+          </div>
+        </div>
+        <div id="reportPreview" class="report-preview"></div>
+      </div>
+
+      <div class="card">
+        <h2>Backup e planilhas</h2>
+        <p class="muted">Exporte o backup JSON com frequência e guarde fora do celular. Ele permite restaurar pessoas e cargas em outro aparelho.</p>
+        <div class="button-grid">
+          <button id="exportBackup" class="button primary" type="button">Exportar backup JSON</button>
+          <label class="button secondary file-button">Importar backup JSON
+            <input id="importBackup" type="file" accept="application/json,.json">
+          </label>
+          <button id="exportLoadsCsv" class="button secondary" type="button">Planilha de cargas (CSV)</button>
+          <button id="exportPeopleCsv" class="button secondary" type="button">Cadastro da equipe (CSV)</button>
+        </div>
+        <p class="warning">Importar um backup substitui os dados atuais deste aparelho. Faça uma exportação antes se tiver lançamentos novos.</p>
+      </div>
+
+      <div class="card">
+        <h2>Sobre esta versão</h2>
+        <p>Esta PWA funciona fora do Muse. Depois da primeira abertura com internet, ela abre offline e os lançamentos ficam no armazenamento local do navegador/aplicativo instalado.</p>
+        <p class="muted">Trocar de celular, apagar os dados do navegador ou desinstalar pode apagar o histórico local. O backup JSON é a sua cópia de segurança.</p>
+      </div>
+    </section>
+  </main>
+
+  <button id="newLoadButton" class="fab" type="button" aria-label="Nova carga">＋ Nova carga</button>
+
+  <nav class="bottom-nav" aria-label="Navegação principal">
+    <button id="tab-cargas" class="nav-button active" data-view="cargas" type="button"><span>🚚</span>Cargas</button>
+    <button id="tab-alocacao" class="nav-button" data-view="alocacao" type="button"><span>👥</span>Alocação</button>
+    <button id="tab-equipe" class="nav-button" data-view="equipe" type="button"><span>🧑‍🤝‍🧑</span>Equipe</button>
+    <button id="tab-mais" class="nav-button" data-view="mais" type="button"><span>⋯</span>Mais</button>
+  </nav>
+
+  <dialog id="loadDialog" class="load-dialog">
+    <form id="loadForm" method="dialog" novalidate>
+      <div class="dialog-header">
+        <h2 id="loadFormTitle">Nova carga</h2>
+        <button id="closeLoadDialog" class="icon-button" type="button" aria-label="Fechar">×</button>
+      </div>
+      <input id="loadId" type="hidden">
+      <div id="loadFormErrors" class="errors hidden" role="alert"></div>
+
+      <div class="form-grid two">
+        <label class="field">Código da carga *
+          <input id="loadCode" required inputmode="numeric" autocomplete="off" placeholder="Ex.: 123456">
+        </label>
+        <label class="field">Data *
+          <input id="loadDate" type="date" required>
+        </label>
+        <label class="field">Doca *
+          <input id="loadDock" required inputmode="numeric" placeholder="Ex.: 2">
+        </label>
+        <label class="field">Mercado *
+          <select id="loadMarket"><option>MI</option><option>ME</option></select>
+        </label>
+        <label class="field">Tipo *
+          <select id="loadType">
+            <option value="paletizada">Paletizada</option>
+            <option value="estivada">Estivada</option>
+          </select>
+        </label>
+        <label class="field">Dificuldade *
+          <select id="loadDifficulty">
+            <option value="baixa">Baixa</option>
+            <option value="media">Média</option>
+            <option value="alta">Alta</option>
+          </select>
+        </label>
+        <label id="initialStatusField" class="field">Começar como
+          <select id="loadInitialStatus">
+            <option value="em-andamento">Em andamento</option>
+            <option value="finalizada">Finalizada (retroativa)</option>
+          </select>
+        </label>
+        <label id="boxesField" class="field">Caixas
+          <input id="loadBoxes" type="number" min="0" step="1" inputmode="numeric" placeholder="Quantidade">
+        </label>
+        <label class="field">Peso líquido (kg)
+          <input id="loadNetWeight" type="number" min="0" step="1" inputmode="numeric" placeholder="Ex.: 20000">
+        </label>
+        <label class="field">Peso bruto (kg)
+          <input id="loadGrossWeight" type="number" min="0" step="1" inputmode="numeric" placeholder="Ex.: 22000">
+        </label>
+      </div>
+
+      <div id="remountedSection" class="card inset hidden">
+        <label class="check-row">
+          <input id="loadRemounted" type="checkbox">
+          <span>Remontou caixas</span>
+        </label>
+        <label id="remountedBoxesField" class="field hidden">Quantidade remontada
+          <input id="loadRemountedBoxes" type="number" min="1" step="1" inputmode="numeric">
+        </label>
+      </div>
+
+      <label class="field">Observações
+        <textarea id="loadNotes" rows="2" maxlength="500" placeholder="Opcional"></textarea>
+      </label>
+
+      <div class="section-title">
+        <h3>Equipe(s)</h3>
+        <button id="addTeamButton" class="button secondary small" type="button">＋ Adicionar equipe</button>
+      </div>
+      <p class="muted small-text">Você pode marcar várias pessoas por posto. Quem já estiver em outra carga aberta aparece identificado.</p>
+      <div id="teamsEditor"></div>
+
+      <div class="dialog-actions">
+        <button id="cancelLoad" class="button ghost" type="button">Cancelar</button>
+        <button class="button primary" type="submit">Salvar carga</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
