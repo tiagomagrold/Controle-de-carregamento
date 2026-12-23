@@ -1,6 +1,7 @@
 import {
   ROLES, roleLabel, emptyTeam, sortLoads, allocationByPerson, busyMap,
   validateLoad, normalizeBackup, loadsToCsv, peopleToCsv, reportData,
+  visibleLoadsForView, loadCountsByDate, calendarMonth,
 } from './core.js';
 
 const DB_NAME = 'controle-carregamentos-pwa';
@@ -10,6 +11,8 @@ let people = [];
 let loads = [];
 let editingTeams = [emptyTeam()];
 let deferredInstallPrompt = null;
+let selectedDate = null; // null = visão inicial: hoje + cargas abertas de qualquer data
+let calendarCursor = null;
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -128,14 +131,64 @@ function teamText(load) {
 
 function filteredLoads() {
   const query = $('#searchInput').value.trim().toLowerCase();
-  const date = $('#dateFilter').value;
-  return sortLoads(loads.filter((load) => {
-    if (date && load.date !== date) return false;
+  return visibleLoadsForView(loads, selectedDate, today()).filter((load) => {
     if (!query) return true;
     const peopleNames = (load.teams || []).flatMap((currentTeam) =>
       ROLES.flatMap((role) => (currentTeam[role.id] || []).map((person) => person.name))).join(' ');
     return `${load.code} ${load.dock} ${load.market} ${load.loadType} ${peopleNames}`.toLowerCase().includes(query);
-  }));
+  });
+}
+
+function updateDateFilterLabel() {
+  $('#dateFilterLabel').textContent = selectedDate ? fmtDate(selectedDate) : 'Hoje + abertas';
+  $('#todayViewButton').classList.toggle('hidden', !selectedDate);
+}
+
+function setSelectedDate(date) {
+  selectedDate = date || null;
+  updateDateFilterLabel();
+  renderLoads();
+}
+
+function renderCalendar() {
+  if (!calendarCursor) {
+    const base = selectedDate || today();
+    const [year, month] = base.split('-').map(Number);
+    calendarCursor = { year, monthIndex: month - 1 };
+  }
+  const { year, monthIndex } = calendarCursor;
+  const monthName = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(year, monthIndex, 1)));
+  $('#calendarMonthLabel').textContent = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+  const counts = loadCountsByDate(loads);
+  const todayDate = today();
+  $('#calendarGrid').innerHTML = calendarMonth(year, monthIndex).map((date) => {
+    if (!date) return '<span class="calendar-blank" aria-hidden="true"></span>';
+    const day = Number(date.slice(-2));
+    const count = counts.get(date) || 0;
+    const classes = ['calendar-day'];
+    if (date === todayDate) classes.push('is-today');
+    if (date === selectedDate) classes.push('is-selected');
+    if (count) classes.push('has-loads');
+    const label = `${fmtDate(date)}${date === todayDate ? ', hoje' : ''}${count ? `, ${count} carga(s) registrada(s)` : ', sem cargas registradas'}`;
+    return `<button class="${classes.join(' ')}" type="button" data-calendar-date="${date}" aria-label="${label}" ${date === selectedDate ? 'aria-current="date"' : ''}>
+      <span>${day}</span>${count ? '<span class="calendar-dot" aria-hidden="true"></span>' : ''}
+    </button>`;
+  }).join('');
+}
+
+function openCalendar() {
+  const base = selectedDate || today();
+  const [year, month] = base.split('-').map(Number);
+  calendarCursor = { year, monthIndex: month - 1 };
+  renderCalendar();
+  $('#calendarDialog').showModal();
+}
+
+function moveCalendarMonth(delta) {
+  const next = new Date(Date.UTC(calendarCursor.year, calendarCursor.monthIndex + delta, 1));
+  calendarCursor = { year: next.getUTCFullYear(), monthIndex: next.getUTCMonth() };
+  renderCalendar();
 }
 
 function loadCard(load) {
@@ -171,8 +224,10 @@ function renderLoads() {
   const visible = filteredLoads();
   const open = visible.filter((load) => load.status === 'em-andamento');
   const done = visible.filter((load) => load.status === 'finalizada');
+  updateDateFilterLabel();
   $('#loadSummary').innerHTML = `
-    <span>${open.length} em andamento</span><span>${done.length} finalizada(s)</span><span>${loads.length} no histórico</span>`;
+    <span>${selectedDate ? `Data: ${fmtDate(selectedDate)}` : 'Hoje + abertas'}</span><span>${open.length} em andamento</span><span>${done.length} finalizada(s)</span><span>${loads.length} no histórico</span>`;
+  if ($('#calendarDialog').open) renderCalendar();
   $('#loadList').innerHTML = visible.length ? `
     ${open.length ? `<h2 class="group-title">Em andamento (${open.length})</h2>${open.map(loadCard).join('')}` : ''}
     ${done.length ? `<h2 class="group-title">Finalizadas (${done.length})</h2>${done.map(loadCard).join('')}` : ''}
@@ -473,11 +528,25 @@ function bindEvents() {
   $$('.nav-button').forEach((button) => button.addEventListener('click', () => switchView(button.dataset.view)));
   $('#newLoadButton').addEventListener('click', () => openLoadForm());
   $('#searchInput').addEventListener('input', renderLoads);
-  $('#dateFilter').addEventListener('change', renderLoads);
+  $('#dateFilterButton').addEventListener('click', openCalendar);
+  $('#todayViewButton').addEventListener('click', () => setSelectedDate(null));
+  $('#previousMonth').addEventListener('click', () => moveCalendarMonth(-1));
+  $('#nextMonth').addEventListener('click', () => moveCalendarMonth(1));
+  $('#calendarGrid').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-calendar-date]');
+    if (!button) return;
+    setSelectedDate(button.dataset.calendarDate);
+    $('#calendarDialog').close();
+  });
+  $('#calendarTodayView').addEventListener('click', () => {
+    setSelectedDate(null);
+    $('#calendarDialog').close();
+  });
+  $('#closeCalendarDialog').addEventListener('click', () => $('#calendarDialog').close());
+  $('#calendarClose').addEventListener('click', () => $('#calendarDialog').close());
   $('#clearFilters').addEventListener('click', () => {
     $('#searchInput').value = '';
-    $('#dateFilter').value = '';
-    renderLoads();
+    setSelectedDate(null);
   });
   $('#loadType').addEventListener('change', updateBoxesHighlight);
   $('#loadRemounted').addEventListener('change', (event) => {

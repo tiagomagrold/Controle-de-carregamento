@@ -8,6 +8,12 @@ O código publicado **não contém cadastro de pessoas, cargas ou outros dados o
 
 Para restaurar dados existentes, importe um arquivo privado de backup JSON na aba **Mais**. Não envie backups JSON para o repositório público: eles podem conter nomes, códigos de cargas, pesos e observações.
 
+## Visão inicial e calendário
+
+A página inicial mostra as cargas da data atual do aparelho e também qualquer carga ainda em andamento de outra data. Cargas finalizadas de outros dias ficam fora dessa visão.
+
+O botão de data no topo abre um calendário próprio do app. Dias com cargas registradas recebem um ponto laranja; o dia atual tem contorno e a data selecionada fica destacada. Ao selecionar um dia, a lista mostra somente as cargas daquela data. O botão **Voltar ao início** (ou **Hoje + abertas** dentro do calendário) retorna à visão inicial.
+
 ## Arquivos
 
 - `index.html` — tela do aplicativo

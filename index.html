@@ -26,9 +26,12 @@
         <label class="field grow">Buscar
           <input id="searchInput" type="search" placeholder="Código, pessoa ou doca" autocomplete="off">
         </label>
-        <label class="field">Data
-          <input id="dateFilter" type="date">
-        </label>
+        <div class="field date-field"><span>Data</span>
+          <button id="dateFilterButton" class="button ghost date-filter-button" type="button" aria-haspopup="dialog">
+            <span aria-hidden="true">📅</span><span id="dateFilterLabel">Hoje + abertas</span>
+          </button>
+        </div>
+        <button id="todayViewButton" class="button secondary hidden" type="button">Voltar ao início</button>
         <button id="clearFilters" class="button ghost" type="button">Limpar</button>
       </div>
       <div id="loadSummary" class="summary"></div>
@@ -103,6 +106,27 @@
     <button id="tab-equipe" class="nav-button" data-view="equipe" type="button"><span>🧑‍🤝‍🧑</span>Equipe</button>
     <button id="tab-mais" class="nav-button" data-view="mais" type="button"><span>⋯</span>Mais</button>
   </nav>
+
+  <dialog id="calendarDialog" class="calendar-dialog" aria-labelledby="calendarTitle">
+    <div class="dialog-header">
+      <h2 id="calendarTitle">Escolher data</h2>
+      <button id="closeCalendarDialog" class="icon-button" type="button" aria-label="Fechar calendário">×</button>
+    </div>
+    <div class="calendar-nav">
+      <button id="previousMonth" class="button ghost small" type="button" aria-label="Mês anterior">‹</button>
+      <strong id="calendarMonthLabel"></strong>
+      <button id="nextMonth" class="button ghost small" type="button" aria-label="Próximo mês">›</button>
+    </div>
+    <div class="calendar-weekdays" aria-hidden="true">
+      <span>Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span>
+    </div>
+    <div id="calendarGrid" class="calendar-grid"></div>
+    <p class="calendar-legend"><span class="calendar-dot" aria-hidden="true"></span> Dia com carga registrada</p>
+    <div class="dialog-actions">
+      <button id="calendarTodayView" class="button secondary" type="button">Hoje + abertas</button>
+      <button id="calendarClose" class="button ghost" type="button">Fechar</button>
+    </div>
+  </dialog>
 
   <dialog id="loadDialog" class="load-dialog">
     <form id="loadForm" method="dialog" novalidate>

@@ -130,3 +130,31 @@ export function reportData(loads, date) {
     totalGross: dayLoads.reduce((sum, load) => sum + (Number(load.grossWeight) || 0), 0),
   };
 }
+
+export function visibleLoadsForView(loads, selectedDate, todayDate) {
+  const visible = selectedDate
+    ? loads.filter((load) => load.date === selectedDate)
+    : loads.filter((load) => load.date === todayDate || load.status === 'em-andamento');
+  return sortLoads(visible);
+}
+
+export function loadCountsByDate(loads) {
+  const counts = new Map();
+  for (const load of loads) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(load.date || '')) {
+      counts.set(load.date, (counts.get(load.date) || 0) + 1);
+    }
+  }
+  return counts;
+}
+
+export function calendarMonth(year, monthIndex) {
+  const firstDay = new Date(Date.UTC(year, monthIndex, 1));
+  const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  const cells = Array.from({ length: firstDay.getUTCDay() }, () => null);
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    cells.push(`${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
+  }
+  while (cells.length % 7) cells.push(null);
+  return cells;
+}
