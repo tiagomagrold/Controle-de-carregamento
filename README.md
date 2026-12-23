@@ -35,6 +35,12 @@ https://usuario.github.io/controle-de-carregamentos/
 
 Não é necessário servidor, banco de dados ou variáveis de ambiente.
 
+### Atualizações seguras
+
+A versão atual do shell é `v5`. HTML, CSS, JavaScript, manifest e ícone são referenciados com `?v=5`, e o service worker usa network-first quando há internet, com fallback apenas para o cache da mesma versão. Isso evita abrir HTML novo com JavaScript antigo.
+
+Ao publicar uma nova versão, incremente a versão em todos estes lugares ao mesmo tempo: meta `app-version` e referências em `index.html`, import de `core.js` em `app.js`, `APP_VERSION` em `app.js` e `sw.js`, referências do `manifest.webmanifest` e watchdog do `index.html`. Não altere o nome/versão do IndexedDB sem uma migração testada; atualizações do shell não devem apagar pessoas, cargas ou backups.
+
 Para testar localmente:
 
 ```bash

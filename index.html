@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#14532d">
+  <meta name="app-version" content="v5">
   <meta name="description" content="Controle de carregamentos da Expedição, com dados salvos no aparelho e funcionamento offline.">
   <title>Controle de Carregamentos</title>
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icons/icon.svg">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="manifest" href="manifest.webmanifest?v=5">
+  <link rel="icon" href="icons/icon.svg?v=5" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon.svg?v=5">
+  <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
   <header class="app-header">
@@ -209,6 +210,26 @@
   </dialog>
 
   <div id="toast" class="toast hidden" role="status"></div>
-  <script type="module" src="app.js"></script>
+  <script>
+    window.__controleCarregamentosReady = false;
+    window.setTimeout(() => {
+      if (window.__controleCarregamentosReady) return;
+      const key = 'controle-carregamentos-shell-reload-v5';
+      let alreadyTried = false;
+      try {
+        alreadyTried = Boolean(sessionStorage.getItem(key));
+        if (!alreadyTried) sessionStorage.setItem(key, '1');
+      } catch {}
+      if (!alreadyTried && navigator.onLine) {
+        const url = new URL(window.location.href);
+        url.searchParams.set('_atualizacao', 'v5');
+        window.location.replace(url.toString());
+        return;
+      }
+      const list = document.querySelector('#loadList');
+      if (list) list.innerHTML = '<div class="card empty">O aplicativo foi atualizado, mas o aparelho ainda está usando arquivos antigos. Feche o app, abra novamente com internet e tente outra vez. Seus dados salvos não foram apagados.</div>';
+    }, 8000);
+  </script>
+  <script type="module" src="app.js?v=5"></script>
 </body>
 </html>

@@ -2,8 +2,9 @@ import {
   ROLES, roleLabel, emptyTeam, sortLoads, allocationByPerson, busyMap,
   validateLoad, normalizeBackup, loadsToCsv, peopleToCsv, reportData,
   visibleLoadsForView, loadCountsByDate, calendarMonth,
-} from './core.js';
+} from './core.js?v=5';
 
+const APP_VERSION = 'v5';
 const DB_NAME = 'controle-carregamentos-pwa';
 const DB_VERSION = 1;
 let db;
@@ -16,6 +17,23 @@ let calendarCursor = null;
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
+const on = (selector, eventName, handler) => {
+  const element = typeof selector === 'string' ? $(selector) : selector;
+  element?.addEventListener?.(eventName, handler);
+  return element;
+};
+const closeDialog = (selector) => {
+  const dialog = $(selector);
+  if (dialog?.open && typeof dialog.close === 'function') dialog.close();
+  else dialog?.removeAttribute?.('open');
+};
+const showDialog = (selector) => {
+  const dialog = $(selector);
+  if (!dialog || dialog.open) return dialog;
+  if (typeof dialog.showModal === 'function') dialog.showModal();
+  else dialog.setAttribute('open', '');
+  return dialog;
+};
 const today = () => {
   const now = new Date();
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -37,6 +55,7 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>'"]/g, (char) => 
 
 function toast(message) {
   const element = $('#toast');
+  if (!element) return;
   element.textContent = message;
   element.classList.remove('hidden');
   clearTimeout(toast.timer);
@@ -115,7 +134,7 @@ function sortedPeople(role = null) {
 function switchView(view) {
   $$('.view').forEach((section) => section.classList.toggle('active', section.id === `view-${view}`));
   $$('.nav-button').forEach((button) => button.classList.toggle('active', button.dataset.view === view));
-  $('#newLoadButton').classList.toggle('hidden', view !== 'cargas');
+  $('#newLoadButton')?.classList.toggle('hidden', view !== 'cargas');
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -130,7 +149,7 @@ function teamText(load) {
 }
 
 function filteredLoads() {
-  const query = $('#searchInput').value.trim().toLowerCase();
+  const query = ($('#searchInput')?.value || '').trim().toLowerCase();
   return visibleLoadsForView(loads, selectedDate, today()).filter((load) => {
     if (!query) return true;
     const peopleNames = (load.teams || []).flatMap((currentTeam) =>
@@ -140,8 +159,9 @@ function filteredLoads() {
 }
 
 function updateDateFilterLabel() {
-  $('#dateFilterLabel').textContent = selectedDate ? fmtDate(selectedDate) : 'Hoje + abertas';
-  $('#todayViewButton').classList.toggle('hidden', !selectedDate);
+  const label = $('#dateFilterLabel');
+  if (label) label.textContent = selectedDate ? fmtDate(selectedDate) : 'Hoje + abertas';
+  $('#todayViewButton')?.classList.toggle('hidden', !selectedDate);
 }
 
 function setSelectedDate(date) {
@@ -159,10 +179,13 @@ function renderCalendar() {
   const { year, monthIndex } = calendarCursor;
   const monthName = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
     .format(new Date(Date.UTC(year, monthIndex, 1)));
-  $('#calendarMonthLabel').textContent = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+  const monthLabel = $('#calendarMonthLabel');
+  if (monthLabel) monthLabel.textContent = monthName.charAt(0).toUpperCase() + monthName.slice(1);
   const counts = loadCountsByDate(loads);
   const todayDate = today();
-  $('#calendarGrid').innerHTML = calendarMonth(year, monthIndex).map((date) => {
+  const calendarGrid = $('#calendarGrid');
+  if (!calendarGrid) return;
+  calendarGrid.innerHTML = calendarMonth(year, monthIndex).map((date) => {
     if (!date) return '<span class="calendar-blank" aria-hidden="true"></span>';
     const day = Number(date.slice(-2));
     const count = counts.get(date) || 0;
@@ -182,10 +205,12 @@ function openCalendar() {
   const [year, month] = base.split('-').map(Number);
   calendarCursor = { year, monthIndex: month - 1 };
   renderCalendar();
-  $('#calendarDialog').showModal();
+  showDialog('#calendarDialog');
 }
 
 function moveCalendarMonth(delta) {
+  if (!calendarCursor) openCalendar();
+  if (!calendarCursor) return;
   const next = new Date(Date.UTC(calendarCursor.year, calendarCursor.monthIndex + delta, 1));
   calendarCursor = { year: next.getUTCFullYear(), monthIndex: next.getUTCMonth() };
   renderCalendar();
@@ -225,10 +250,13 @@ function renderLoads() {
   const open = visible.filter((load) => load.status === 'em-andamento');
   const done = visible.filter((load) => load.status === 'finalizada');
   updateDateFilterLabel();
-  $('#loadSummary').innerHTML = `
+  const summary = $('#loadSummary');
+  if (summary) summary.innerHTML = `
     <span>${selectedDate ? `Data: ${fmtDate(selectedDate)}` : 'Hoje + abertas'}</span><span>${open.length} em andamento</span><span>${done.length} finalizada(s)</span><span>${loads.length} no histórico</span>`;
-  if ($('#calendarDialog').open) renderCalendar();
-  $('#loadList').innerHTML = visible.length ? `
+  if ($('#calendarDialog')?.open) renderCalendar();
+  const list = $('#loadList');
+  if (!list) return;
+  list.innerHTML = visible.length ? `
     ${open.length ? `<h2 class="group-title">Em andamento (${open.length})</h2>${open.map(loadCard).join('')}` : ''}
     ${done.length ? `<h2 class="group-title">Finalizadas (${done.length})</h2>${done.map(loadCard).join('')}` : ''}
   ` : '<div class="card empty">Nenhuma carga encontrada com esses filtros.</div>';
@@ -237,8 +265,11 @@ function renderLoads() {
 function renderAllocation() {
   const allocation = allocationByPerson(people, loads);
   const busyCount = [...allocation.values()].filter((item) => item.load).length;
-  $('#allocationSummary').innerHTML = `<span>${busyCount} em carga</span><span>${people.length - busyCount} disponível(is)</span>`;
-  $('#allocationList').innerHTML = ROLES.map((role) => {
+  const allocationSummary = $('#allocationSummary');
+  if (allocationSummary) allocationSummary.innerHTML = `<span>${busyCount} em carga</span><span>${people.length - busyCount} disponível(is)</span>`;
+  const allocationList = $('#allocationList');
+  if (!allocationList) return;
+  allocationList.innerHTML = ROLES.map((role) => {
     const cards = sortedPeople(role.id).map((person) => {
       const load = allocation.get(person.id)?.load;
       return `<article class="card person-card">
@@ -254,7 +285,9 @@ function renderAllocation() {
 }
 
 function renderPeople() {
-  $('#peopleList').innerHTML = ROLES.map((role) => {
+  const peopleList = $('#peopleList');
+  if (!peopleList) return;
+  peopleList.innerHTML = ROLES.map((role) => {
     const cards = sortedPeople(role.id).map((person) => `<article class="card person-card">
       <h3>${escapeHtml(person.name)}</h3><p>${escapeHtml(roleLabel(person.role))}</p>
       <div class="person-actions">
@@ -267,9 +300,11 @@ function renderPeople() {
 }
 
 function renderReportPreview() {
-  const date = $('#reportDate').value || today();
+  const date = $('#reportDate')?.value || today();
   const report = reportData(loads, date);
-  $('#reportPreview').innerHTML = `
+  const preview = $('#reportPreview');
+  if (!preview) return;
+  preview.innerHTML = `
     <strong>${fmtDate(date)}</strong>
     <p>${report.totalLoads} carga(s) · Líquido total: ${fmtNumber(report.totalNet)} kg · Bruto total: ${fmtNumber(report.totalGross)} kg</p>
     ${report.loads.length ? `<ul>${report.loads.map((load) => `<li>${escapeHtml(load.code)} — ${fmtNumber(load.boxes)} caixas · líquido ${fmtNumber(load.netWeight)} kg · bruto ${fmtNumber(load.grossWeight)} kg</li>`).join('')}</ul>` : '<p class="muted">Nenhuma carga nesta data.</p>'}`;
@@ -283,15 +318,19 @@ function renderAll() {
 }
 
 function updateBoxesHighlight() {
-  const isEstivada = $('#loadType').value === 'estivada';
-  $('#boxesField').classList.toggle('highlight', isEstivada);
-  $('#boxesField').firstChild.textContent = isEstivada ? 'Caixas — quantidade da estivada ' : 'Caixas ';
+  const field = $('#boxesField');
+  if (!field) return;
+  const isEstivada = $('#loadType')?.value === 'estivada';
+  field.classList.toggle('highlight', isEstivada);
+  if (field.firstChild) field.firstChild.textContent = isEstivada ? 'Caixas — quantidade da estivada ' : 'Caixas ';
 }
 
 function renderTeamsEditor() {
   const editingId = $('#loadId').value || null;
   const busy = busyMap(loads, editingId);
-  $('#teamsEditor').innerHTML = editingTeams.map((currentTeam, teamIndex) => `
+  const teamsEditor = $('#teamsEditor');
+  if (!teamsEditor) return;
+  teamsEditor.innerHTML = editingTeams.map((currentTeam, teamIndex) => `
     <section class="team-editor" data-team="${teamIndex}">
       <div class="team-editor-head">
         <h4>Equipe ${teamIndex + 1}</h4>
@@ -351,14 +390,13 @@ function openLoadForm(load = null) {
   $('#remountedSection').classList.toggle('hidden', !isEdit);
   $('#loadRemounted').checked = Boolean(load?.remounted);
   $('#loadRemountedBoxes').value = load?.remountedBoxes ?? '';
-  $('#remountedBoxesField').classList.toggle('hidden', !load?.remounted);
+  $('#remountedBoxesField')?.classList.toggle('hidden', !load?.remounted);
   editingTeams = structuredClone(load?.teams?.length ? load.teams : [emptyTeam()]);
   $('#loadFormErrors').classList.add('hidden');
   updateBoxesHighlight();
   renderTeamsEditor();
-  const dialog = $('#loadDialog');
-  if (!dialog.open) dialog.showModal();
-  setTimeout(() => $('#loadCode').focus(), 50);
+  showDialog('#loadDialog');
+  setTimeout(() => $('#loadCode')?.focus(), 50);
 }
 
 async function submitLoad(event) {
@@ -403,7 +441,7 @@ async function submitLoad(event) {
   await saveRecord('loads', load);
   const index = loads.findIndex((item) => item.id === load.id);
   if (index >= 0) loads[index] = load; else loads.push(load);
-  $('#loadDialog').close();
+  closeDialog('#loadDialog');
   renderAll();
   toast(existing ? 'Carga atualizada.' : 'Carga lançada.');
 }
@@ -457,7 +495,7 @@ async function importBackup(file) {
 }
 
 async function makeReportBlob() {
-  const date = $('#reportDate').value || today();
+  const date = $('#reportDate')?.value || today();
   const report = reportData(loads, date);
   const width = 1080;
   const rowHeight = 74;
@@ -510,12 +548,12 @@ async function makeReportBlob() {
 
 async function downloadReport() {
   const blob = await makeReportBlob();
-  downloadBlob(blob, `relatorio-carregamentos-${$('#reportDate').value || today()}.png`);
+  downloadBlob(blob, `relatorio-carregamentos-${$('#reportDate')?.value || today()}.png`);
 }
 
 async function shareReport() {
   const blob = await makeReportBlob();
-  const file = new File([blob], `relatorio-carregamentos-${$('#reportDate').value || today()}.png`, { type: 'image/png' });
+  const file = new File([blob], `relatorio-carregamentos-${$('#reportDate')?.value || today()}.png`, { type: 'image/png' });
   if (navigator.canShare?.({ files: [file] })) {
     await navigator.share({ files: [file], title: 'Relatório de carregamentos' });
   } else {
@@ -526,39 +564,40 @@ async function shareReport() {
 
 function bindEvents() {
   $$('.nav-button').forEach((button) => button.addEventListener('click', () => switchView(button.dataset.view)));
-  $('#newLoadButton').addEventListener('click', () => openLoadForm());
-  $('#searchInput').addEventListener('input', renderLoads);
-  $('#dateFilterButton').addEventListener('click', openCalendar);
-  $('#todayViewButton').addEventListener('click', () => setSelectedDate(null));
-  $('#previousMonth').addEventListener('click', () => moveCalendarMonth(-1));
-  $('#nextMonth').addEventListener('click', () => moveCalendarMonth(1));
-  $('#calendarGrid').addEventListener('click', (event) => {
+  on('#newLoadButton', 'click', () => openLoadForm());
+  on('#searchInput', 'input', renderLoads);
+  on('#dateFilterButton', 'click', openCalendar);
+  on('#todayViewButton', 'click', () => setSelectedDate(null));
+  on('#previousMonth', 'click', () => moveCalendarMonth(-1));
+  on('#nextMonth', 'click', () => moveCalendarMonth(1));
+  on('#calendarGrid', 'click', (event) => {
     const button = event.target.closest('[data-calendar-date]');
     if (!button) return;
     setSelectedDate(button.dataset.calendarDate);
-    $('#calendarDialog').close();
+    closeDialog('#calendarDialog');
   });
-  $('#calendarTodayView').addEventListener('click', () => {
+  on('#calendarTodayView', 'click', () => {
     setSelectedDate(null);
-    $('#calendarDialog').close();
+    closeDialog('#calendarDialog');
   });
-  $('#closeCalendarDialog').addEventListener('click', () => $('#calendarDialog').close());
-  $('#calendarClose').addEventListener('click', () => $('#calendarDialog').close());
-  $('#clearFilters').addEventListener('click', () => {
-    $('#searchInput').value = '';
+  on('#closeCalendarDialog', 'click', () => $('#calendarDialog').close());
+  on('#calendarClose', 'click', () => $('#calendarDialog').close());
+  on('#clearFilters', 'click', () => {
+    const searchInput = $('#searchInput');
+    if (searchInput) searchInput.value = '';
     setSelectedDate(null);
   });
-  $('#loadType').addEventListener('change', updateBoxesHighlight);
-  $('#loadRemounted').addEventListener('change', (event) => {
-    $('#remountedBoxesField').classList.toggle('hidden', !event.target.checked);
+  on('#loadType', 'change', updateBoxesHighlight);
+  on('#loadRemounted', 'change', (event) => {
+    $('#remountedBoxesField')?.classList.toggle('hidden', !event.target.checked);
   });
-  $('#addTeamButton').addEventListener('click', () => {
+  on('#addTeamButton', 'click', () => {
     editingTeams.push(emptyTeam());
     renderTeamsEditor();
   });
-  $('#closeLoadDialog').addEventListener('click', () => $('#loadDialog').close());
-  $('#cancelLoad').addEventListener('click', () => $('#loadDialog').close());
-  $('#loadForm').addEventListener('submit', submitLoad);
+  on('#closeLoadDialog', 'click', () => $('#loadDialog').close());
+  on('#cancelLoad', 'click', () => $('#loadDialog').close());
+  on('#loadForm', 'submit', submitLoad);
 
   document.addEventListener('click', async (event) => {
     const button = event.target.closest('[data-action]');
@@ -602,7 +641,7 @@ function bindEvents() {
     }
   });
 
-  $('#personForm').addEventListener('submit', async (event) => {
+  on('#personForm', 'submit', async (event) => {
     event.preventDefault();
     const id = $('#personId').value;
     const name = $('#personName').value.trim();
@@ -637,42 +676,43 @@ function bindEvents() {
     renderAll();
     toast('Pessoa salva.');
   });
-  $('#cancelPersonEdit').addEventListener('click', () => {
+  on('#cancelPersonEdit', 'click', () => {
     $('#personForm').reset();
     $('#personId').value = '';
     $('#cancelPersonEdit').classList.add('hidden');
   });
 
-  $('#reportDate').addEventListener('change', renderReportPreview);
-  $('#downloadReport').addEventListener('click', downloadReport);
-  $('#shareReport').addEventListener('click', () => shareReport().catch(() => {}));
-  $('#exportBackup').addEventListener('click', exportBackup);
-  $('#importBackup').addEventListener('change', async (event) => {
+  on('#reportDate', 'change', renderReportPreview);
+  on('#downloadReport', 'click', downloadReport);
+  on('#shareReport', 'click', () => shareReport().catch(() => {}));
+  on('#exportBackup', 'click', exportBackup);
+  on('#importBackup', 'change', async (event) => {
     const [file] = event.target.files;
     if (file) await importBackup(file);
     event.target.value = '';
   });
-  $('#exportLoadsCsv').addEventListener('click', () => {
+  on('#exportLoadsCsv', 'click', () => {
     downloadBlob(new Blob([loadsToCsv(loads)], { type: 'text/csv;charset=utf-8' }), `carregamentos-${today()}.csv`);
   });
-  $('#exportPeopleCsv').addEventListener('click', () => {
+  on('#exportPeopleCsv', 'click', () => {
     downloadBlob(new Blob([peopleToCsv(people)], { type: 'text/csv;charset=utf-8' }), `equipe-carregamentos-${today()}.csv`);
   });
 
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault();
     deferredInstallPrompt = event;
-    $('#installButton').classList.remove('hidden');
+    $('#installButton')?.classList.remove('hidden');
   });
-  $('#installButton').addEventListener('click', async () => {
+  on('#installButton', 'click', async () => {
     if (!deferredInstallPrompt) return;
     deferredInstallPrompt.prompt();
     await deferredInstallPrompt.userChoice;
     deferredInstallPrompt = null;
-    $('#installButton').classList.add('hidden');
+    $('#installButton')?.classList.add('hidden');
   });
   const updateConnection = () => {
-    $('#connectionStatus').textContent = navigator.onLine
+    const status = $('#connectionStatus');
+    if (status) status.textContent = navigator.onLine
       ? 'Dados salvos neste aparelho'
       : 'Offline — lançamentos salvos neste aparelho';
   };
@@ -681,20 +721,101 @@ function bindEvents() {
   updateConnection();
 }
 
-async function init() {
-  $('#personRole').innerHTML = ROLES.map((role) => `<option value="${role.id}">${escapeHtml(role.label)}</option>`).join('');
-  $('#reportDate').value = today();
-  bindEvents();
-  await openDb();
-  await readAll();
-  renderAll();
-  if ('serviceWorker' in navigator) {
-    try { await navigator.serviceWorker.register('./sw.js'); } catch (error) { console.warn('Service worker não registrado', error); }
+const REQUIRED_SHELL_SELECTORS = [
+  '#loadList', '#searchInput', '#dateFilterButton', '#dateFilterLabel',
+  '#calendarDialog', '#calendarGrid', '#loadDialog', '#loadForm',
+  '#personForm', '#reportDate',
+];
+
+class ShellVersionError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'ShellVersionError';
   }
+}
+
+function assertCompatibleShell() {
+  const pageVersion = document.querySelector('meta[name="app-version"]')?.content;
+  const missing = REQUIRED_SHELL_SELECTORS.filter((selector) => !$(selector));
+  if (pageVersion !== APP_VERSION || missing.length) {
+    throw new ShellVersionError(
+      `Versão da página (${pageVersion || 'antiga'}) incompatível com o aplicativo (${APP_VERSION})` +
+      (missing.length ? `; elementos ausentes: ${missing.join(', ')}` : ''),
+    );
+  }
+}
+
+function reloadOnceForUpdate() {
+  const key = `controle-carregamentos-shell-reload-${APP_VERSION}`;
+  try {
+    if (sessionStorage.getItem(key)) return false;
+    sessionStorage.setItem(key, '1');
+  } catch {
+    return false;
+  }
+  const url = new URL(window.location.href);
+  url.searchParams.set('_atualizacao', APP_VERSION);
+  window.location.replace(url.toString());
+  return true;
+}
+
+function clearUpdateReloadFlag() {
+  try { sessionStorage.removeItem(`controle-carregamentos-shell-reload-${APP_VERSION}`); } catch {}
+}
+
+function showStartupMessage(message) {
+  const list = $('#loadList') || document.querySelector('main') || document.body;
+  if (list) list.innerHTML = `<div class="card empty">${escapeHtml(message)}</div>`;
+}
+
+async function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    const registration = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+    registration.update().catch(() => {});
+  } catch (error) {
+    console.warn('Service worker não registrado', error);
+  }
+}
+
+async function init() {
+  assertCompatibleShell();
+
+  const personRole = $('#personRole');
+  if (personRole) {
+    personRole.innerHTML = ROLES.map((role) => `<option value="${role.id}">${escapeHtml(role.label)}</option>`).join('');
+  }
+  const reportDate = $('#reportDate');
+  if (reportDate) reportDate.value = today();
+
+  bindEvents();
+  await registerServiceWorker();
+
+  try {
+    await openDb();
+    await readAll();
+  } catch (error) {
+    error.isStorageError = true;
+    throw error;
+  }
+
+  renderAll();
+  window.__controleCarregamentosReady = true;
+  clearUpdateReloadFlag();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 }
 
 init().catch((error) => {
   console.error(error);
-  document.querySelector('#loadList').innerHTML = `<div class="card empty">Não foi possível abrir o armazenamento local: ${escapeHtml(error.message)}</div>`;
+  if (error?.name === 'ShellVersionError') {
+    if (!reloadOnceForUpdate()) {
+      showStartupMessage('O aplicativo foi atualizado, mas o aparelho ainda está usando arquivos antigos. Feche o app, abra novamente com internet e tente outra vez. Seus dados salvos não foram apagados.');
+    }
+    return;
+  }
+  if (error?.isStorageError) {
+    showStartupMessage(`Não foi possível abrir o armazenamento local: ${error.message || error}`);
+    return;
+  }
+  showStartupMessage(`Não foi possível iniciar o aplicativo: ${error?.message || error}. Feche e abra novamente; seus dados salvos não foram apagados.`);
 });
